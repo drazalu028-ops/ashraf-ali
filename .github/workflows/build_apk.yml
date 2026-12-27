@@ -1,51 +1,8 @@
-name: Build Android APK
-
+name: Build Android APK (Disabled)
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
-
 jobs:
-  build:
+  skip:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.24.0'
-          channel: 'stable'
-
-      - name: Accept Android Licenses
-        run: flutter doctor --android-licenses < /dev/null || true
-
-      - name: Install Flet
-        run: pip install --upgrade flet
-
-      - name: Build APK
-        run: |
-          flet build apk --project "AnymsEDA" --product "Anyms EDA Studio Pro" --org "com.ashrafali.anyms" -v
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Anyms_EDA_Studio_Pro_APK
-          path: build/apk/*.apk
+      - run: echo "Disabled"
