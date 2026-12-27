@@ -1,4 +1,4 @@
-html_code = """<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -8,7 +8,7 @@ html_code = """<!DOCTYPE html>
 <script>
 function dlApp(){
   try{
-    const html="<!DOCTYPE html>\\n"+document.documentElement.outerHTML;
+    const html="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
     const b=new Blob(Array.of(html),{type:'text/html;charset=utf-8'});
     const u=URL.createObjectURL(b),a=document.createElement('a');
     a.style.display='none';a.href=u;a.download='Anyms_EDA_Studio_Pro.html';
@@ -102,38 +102,42 @@ const BENCH_V = Array.of(
   "  assign trojan_hit = c2 & c1 & ~c0;",
   "  assign shadow_dead = data_in & ~data_in;",
   "endmodule"
-).join("\\n");
+).join("\n");
 document.getElementById('ed').value = BENCH_V;
 
 class UnifiedCircuit{
   constructor(){this.mod="top";this.ins=new Set();this.outs=new Set();this.wires=new Set();this.gates=new Array();this.floatW=new Array();this.topo=new Array();this.crit=0}
-  norm(w){return w.trim().replace(/\\x5B\\s*(\\d+)\\s*\\x5D/g,'_$1')}
+  norm(w){return w.trim().replace(/\x5B\s*(\d+)\s*\x5D/g,'_$1')}
   expandBus(t){
-    return t.replace(/\\b(input|output|wire|reg)\\s+(?:wire\\s+|reg\\s+)?\\x5B\\s*(\\d+)\\s*:\\s*(\\d+)\\s*\\x5D\\s*([^;]+);/g,(_,dir,msb,lsb,names)=>{
+    return t.replace(/\b(input|output|wire|reg)\s+(?:wire\s+|reg\s+)?\x5B\s*(\d+)\s*:\s*(\d+)\s*\x5D\s*([^;]+);/g,(_,dir,msb,lsb,names)=>{
       const hi=Math.max(+msb,+lsb),lo=Math.min(+msb,+lsb),out=new Array();
-      names.split(',').forEach(n=>{const b=n.trim();for(let i=hi;i>=lo;i--)out.push(dir+' '+b+'_'+i+';')});return out.join('\\n');
-    }).replace(/([a-zA-Z0-9_]+)\\x5B\\s*(\\d+)\\s*\\x5D/g,'$1_$2');
+      names.split(',').forEach(n=>{const b=n.trim();for(let i=hi;i>=lo;i--)out.push(dir+' '+b+'_'+i+';')});return out.join('\n');
+    }).replace(/([a-zA-Z0-9_]+)\x5B\s*(\d+)\s*\x5D/g,'$1_$2');
   }
   addG(o,t,i,seq=false){
     o=this.norm(o);const ci=i.map(s=>this.norm(s)).filter(Boolean);
     this.gates.push({out:o,type:t.toUpperCase(),ins:ci,seq});this.wires.add(o);ci.forEach(w=>{if(w!=='0'&&w!=='1')this.wires.add(w)});
   }
-  parse(src){const c=this.expandBus(src.replace(/\\/\\/.*$/gm,'').replace(/\\/\\*[\\s\\S]*?\\*\\//g,''));c.includes('INPUT(')?this.pBench(c):this.pVer(c);this.analyze();return this}
+  parse(src){const c=this.expandBus(src.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,''));c.includes('INPUT(')?this.pBench(c):this.pVer(c);this.analyze();return this}
   pBench(t){
-    for(let l of t.split('\\n')){
+    for(let l of t.split('\n')){
       l=l.trim();if(!l||l.startsWith('#'))continue;let m;
-      if((m=l.match(/^INPUT\\(([^)]+)\\)/i))){const w=this.norm(m.at(1));this.ins.add(w);this.wires.add(w)}
-      else if((m=l.match(/^OUTPUT\\(([^)]+)\\)/i))){const w=this.norm(m.at(1));this.outs.add(w);this.wires.add(w)}
-      else if((m=l.match(/^([^=]+)=\\s*([A-Z0-9_]+)\\(([^)]+)\\)/i)))this.addG(m.at(1),m.at(2),m.at(3).split(','),m.at(2).toUpperCase()==='DFF');
+      if((m=l.match(/^INPUT\(([^)]+)\)/i))){const w=this.norm(m.at(1));this.ins.add(w);this.wires.add(w)}
+      else if((m=l.match(/^OUTPUT\(([^)]+)\)/i))){const w=this.norm(m.at(1));this.outs.add(w);this.wires.add(w)}
+      else if((m=l.match(/^([^=]+)=\s*([A-Z0-9_]+)\(([^)]+)\)/i)))this.addG(m.at(1),m.at(2),m.at(3).split(','),m.at(2).toUpperCase()==='DFF');
     }
   }
   pVer(t){
-    const mm=t.match(/module\\s+([a-zA-Z0-9_]+)\\s*\\(([\\s\\S]*?)\\);/);
-    if(mm){this.mod=mm.at(1);mm.at(2).split(',').forEach(p=>{const bm=p.match(/\\x5B\\s*(\\d+)\\s*:\\s*(\\d+)\\s*\\x5D\\s*([a-zA-Z0-9_]+)$/);if(bm){const hi=Math.max(+bm.at(1),+bm.at(2)),lo=Math.min(+bm.at(1),+bm.at(2));for(let i=hi;i>=lo;i--){const n=bm.at(3)+'_'+i;if(p.includes('input'))this.ins.add(n);if(p.includes('output'))this.outs.add(n)}}else{const n=this.norm(p.trim().split(/\\s+/).pop());if(p.includes('input'))this.ins.add(n);if(p.includes('output'))this.outs.add(n)}})}
-    for(const m of t.matchAll(/\\binput\\s+(?:wire\\s+|reg\\s+)?([^;]+);/g))m.at(1).split(',').forEach(s=>{const w=this.norm(s.trim().split(/\\s+/).pop());if(w){this.ins.add(w);this.wires.add(w)}});
-    for(const m of t.matchAll(/\\boutput\\s+(?:wire\\s+|reg\\s+)?([^;]+);/g))m.at(1).split(',').forEach(s=>{const w=this.norm(s.trim().split(/\\s+/).pop());if(w){this.outs.add(w);this.wires.add(w)}});
-    for(const m of t.matchAll(/\\b(and|or|not|nand|nor|xor|xnor|buf)\\s+[a-zA-Z0-9_]*\\s*\\(([^)]+)\\)\\s*;/gi)){const a=m.at(2).split(',').map(s=>this.norm(s));if(a.length>=2)this.addG(a.at(0),m.at(1),a.slice(1))}
-    for(const m of t.matchAll(/\\bassign\\s+([a-zA-Z0-9_]+)\\s*=\\s*([^;]+);/g))this.expr(this.norm(m.at(1)),m.at(2).trim());
-    for(const m of t.matchAll(/always\\s*@\\s*\\(\\s*posedge\\s+([a-zA-Z0-9_]+)\\s*\\)\\s*begin([\\s\\S]*?)end/g)){
-      this.ins.add(this.norm(m.at(1)));const ie=m.at(2).match(/if\\s*\\(\\s*([a-zA-Z0-9_]+)\\s*\\)\\s*begin([\\s\\S]*?)end\\s*else\\s*begin([\\s\\S]*?)end/);
+    const mm=t.match(/module\s+([a-zA-Z0-9_]+)\s*\(([\s\S]*?)\);/);
+    if(mm){this.mod=mm.at(1);mm.at(2).split(',').forEach(p=>{const bm=p.match(/\x5B\s*(\d+)\s*:\s*(\d+)\s*\x5D\s*([a-zA-Z0-9_]+)$/);if(bm){const hi=Math.max(+bm.at(1),+bm.at(2)),lo=Math.min(+bm.at(1),+bm.at(2));for(let i=hi;i>=lo;i--){const n=bm.at(3)+'_'+i;if(p.includes('input'))this.ins.add(n);if(p.includes('output'))this.outs.add(n)}}else{const n=this.norm(p.trim().split(/\s+/).pop());if(p.includes('input'))this.ins.add(n);if(p.includes('output'))this.outs.add(n)}})}
+    for(const m of t.matchAll(/\binput\s+(?:wire\s+|reg\s+)?([^;]+);/g))m.at(1).split(',').forEach(s=>{const w=this.norm(s.trim().split(/\s+/).pop());if(w){this.ins.add(w);this.wires.add(w)}});
+    for(const m of t.matchAll(/\boutput\s+(?:wire\s+|reg\s+)?([^;]+);/g))m.at(1).split(',').forEach(s=>{const w=this.norm(s.trim().split(/\s+/).pop());if(w){this.outs.add(w);this.wires.add(w)}});
+    for(const m of t.matchAll(/\b(and|or|not|nand|nor|xor|xnor|buf)\s+[a-zA-Z0-9_]*\s*\(([^)]+)\)\s*;/gi)){const a=m.at(2).split(',').map(s=>this.norm(s));if(a.length>=2)this.addG(a.at(0),m.at(1),a.slice(1))}
+    for(const m of t.matchAll(/\bassign\s+([a-zA-Z0-9_]+)\s*=\s*([^;]+);/g))this.expr(this.norm(m.at(1)),m.at(2).trim());
+    for(const m of t.matchAll(/always\s*@\s*\(\s*posedge\s+([a-zA-Z0-9_]+)\s*\)\s*begin([\s\S]*?)end/g)){
+      this.ins.add(this.norm(m.at(1)));const ie=m.at(2).match(/if\s*\(\s*([a-zA-Z0-9_]+)\s*\)\s*begin([\s\S]*?)end\s*else\s*begin([\s\S]*?)end/);
       const blk=ie?ie.at(3):m.at(2);if(ie)this.ins.add(this.norm(ie.at(1)));
+      for(const st of blk.split(';')){const nb=st.match(/([a-zA-Z0-9_]+)\s*<=\s*(.+)/);if(nb){const q=this.norm(nb.at(1));this.addG(q,'DFF',Array.of(this.expr(q+"_d",nb.at(2).trim())),true)}}
+    }
+  }
+  expr(out,ex){
