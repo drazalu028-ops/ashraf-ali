@@ -1,3 +1,4 @@
+
 import re, time, random
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -172,4 +173,5 @@ class UnifiedCircuit:
                 pins = [nsig(p) for p in gm.group(2).split(",") if p.strip()]
                 g_idx += 1; ckt.add_gate(f"G{g_idx}", gm.group(1).upper(), pins[1:], pins[0])
         assert len(ckt.gates) > 0; ckt.compile_and_validate(); return ckt
+
 
