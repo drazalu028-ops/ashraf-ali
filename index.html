@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0b0f19">
 <title>Anyms EDA Studio Pro</title>
+<link rel="manifest" href="manifest.json">
 <script>
 function dlApp(){
   try{
@@ -16,8 +17,6 @@ function dlApp(){
     setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(u)},1000);
   }catch(e){alert("خطأ: "+e.message);}
 }
-const mf={name:"Anyms EDA Studio Pro",short_name:"AnymsEDA",start_url:".",display:"standalone",background_color:"#0b0f19",theme_color:"#0b0f19",icons:Array.of({src:"data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%233b82f6'/><text x='50' y='68' font-size='55' text-anchor='middle' fill='white'>⚡</text></svg>",sizes:"192x192",type:"image/svg+xml"})};
-const lk=document.createElement('link');lk.rel='manifest';lk.href=URL.createObjectURL(new Blob(Array.of(JSON.stringify(mf)),{type:'application/json'}));document.head.appendChild(lk);
 </script>
 <style>
 :root{--bg:#0b0f19;--card:#131b2e;--brd:#23304d;--pri:#3b82f6;--acc:#10b981;--wrn:#f59e0b;--txt:#f1f5f9;--mut:#94a3b8}
@@ -141,3 +140,7 @@ class UnifiedCircuit{
     }
   }
   expr(out,ex){
+    ex=ex.trim().replace(/\d+'b0/g,'0').replace(/\d+'b1/g,'1');let u=0;
+    const bal=s=>{let d=0;for(const c of s){if(c==='(')d++;else if(c===')')d--;if(d<0)return false}return d===0};
+    const p=s=>{
+      s=s.trim();while(s.startsWith('(')&&s.endsWith(')')&&bal(s.slice(1,-1)))s=s.slice(1,-1).trim();
