@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+import os, re, sys, math, time, json, struct, random, shutil, tempfile, subprocess
+from pathlib import Path
+from datetime import datetime, timezone
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from typing import Dict, List, Set, Tuple, Optional
+import streamlit as st
+
+try:
+    from pysat.solvers import Solver as PySatBackend
+    HAS_PYSAT = True
+except ImportError:
+    HAS_PYSAT = False
+
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    HAS_REPORTING_LIBS = True
+except ImportError:
+    HAS_REPORTING_LIBS = False
+
+def atomic_save_json(path: Path, data: dict):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+class AnymsNeuroSymbolicBrain:
+    FEATURE_NAMES = ["bias", "norm_depth", "norm_fanout", "norm_fanin", "is_xor_xnor", "is_dff", "is_shadow", "rarity_score", "huber_z_norm", "reconvergence"]
+    def __init__(self, bank_path: Path = Path("./anyms_knowledge_bank.json")):
+        self.bank_path = bank_path
+        self.weights: List[float] = [-1.2, 0.85, 0.65, 0.45, 0.55, 0.40, 2.40, 1.85, 1.25, 0.70]
+        self.lr, self.trained_samples, self.circuits_learned = 0.08, 0, []
+        self._load()
+    def _load(self):
+        if self.bank_path.exists():
+            try:
+                data = json.loads(self.bank_path.read_text(encoding="utf-8"))
+                w = data.get("weights")
+                if isinstance(w, list) and len(w) == len(self.weights):
+                    self.weights = [float(x) for x in w]
+                    self.trained_samples = int(data.get("trained_samples", 0))
+                    self.circuits_learned = list(data.get("circuits_learned", []))
+            except Exception:
+                pass
+    def save(self):
+        atomic_save_json(self.bank_path, {"engine": "Anyms Neuro-Symbolic Knowledge Bank v1.0", "updated_utc": datetime.now(timezone.utc).isoformat(), "trained_samples": self.trained_samples, "circuits_learned_count": len(self.circuits_learned), "circuits_learned": self.circuits_learned[-50:], "feature_names": self.FEATURE_NAMES, "weights": [round(w, 6) for w in self.weights]})
+    @staticmethod
+    def _sigmoid(z: float) -> float:
+        return 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, z))))
+    def predict_threat_prob(self, features: List[float]) -> float:
+        return self._sigmoid(sum(w * x for w, x in zip(self.weights, features)))
+    def update_from_verified_ground_truth(self, training_pairs: List[Tuple[List[float], float]], circuit_name: str):
+        if not training_pairs: return
+        for _ in range(5):
+            for feats, label in training_pairs:
+                err = label - self.predict_threat_prob(feats)
+                for i in range(len(self.weights)): self.weights[i] += self.lr * err * feats[i]
+                self.trained_samples += 1
+        if circuit_name not in self.circuits_learned: self.circuits_learned.append(circuit_name)
+        self.save()
+
+class HybridSatSolver:
+    def __init__(self, prefer_pysat: bool = True):
+        self.num_vars, self.clauses, self.use_pysat = 0, [], prefer_pysat and HAS_PYSAT
+    def new_var(self) -> int:
+        self.num_vars += 1; return self.num_vars
+    def add_clause(self, lits: List[int]):
+        s = set(lits)
+        if any(-lit in s for lit in s): return
+        self.clauses.append(list(s))
+    def encode_and(self, a: int, b: int, out: int):
+        self.add_clause([-a, -b, out]); self.add_clause([a, -out]); self.add_clause([b, -out])
+    def encode_or(self, a: int, b: int, out: int):
+        self.add_clause([a, b, -out]); self.add_clause([-a, out]); self.add_clause([-b, out])
+    def encode_not(self, a: int, out: int):
+        self.add_clause([-a, -out]); self.add_clause([a, out])
+    def encode_xor(self, a: int, b: int, out: int):
+        self.add_clause([-a, -b, -out]); self.add_clause([a, b, -out]); self.add_clause([a, -b, out]); self.add_clause([-a, b, out])
+    def solve(self, timeout_sec: float = 5.0) -> Tuple[str, Optional[Dict[int, bool]]]:
+        if any(len(c) == 0 for c in self.clauses): return ("UNSAT", None)
+        if self.use_pysat:
+            with PySatBackend(name="cadical153", bootstrap_with=self.clauses) as s:
+                return ("SAT", {abs(l): (l > 0) for l in (s.get_model() or [])}) if s.solve() else ("UNSAT", None)
+        start_time, n_vars, clauses = time.perf_counter(), self.num_vars, [list(c) for c in self.clauses]
+        def unit_propagate(assign: Dict[int, bool]):
+            cur, changed = dict(assign), True
+            while changed:
+                if time.perf_counter() - start_time > timeout_sec: return ("TIMEOUT", None)
+                changed = False
+                for cl in clauses:
+                    unassigned, sat_flag = [], False
+                    for lit in cl:
+                        v = abs(lit)
+                        if v in cur:
+                            if (cur[v] if lit > 0 else not cur[v]): sat_flag = True; break
+                        else: unassigned.append(lit)
+                    if sat_flag: continue
+                    if len(unassigned) == 0: return ("UNSAT", None)
+                    if len(unassigned) == 1: cur[abs(unassigned[0])] = (unassigned[0] > 0); changed = True
+            return ("OK", cur)
+        def dpll(assign: Dict[int, bool]):
+            if time.perf_counter() - start_time > timeout_sec: return ("TIMEOUT", None)
+            st, prop = unit_propagate(assign)
+            if st != "OK" or prop is None: return (st, None)
+            if len(prop) == n_vars: return ("SAT", prop)
+            bv = next((v for v in range(1, n_vars + 1) if v not in prop), None)
+            if bv is None: return ("SAT", prop)
+            for val in (True, False):
+                nxt = dict(prop); nxt[bv] = val; s2, r2 = dpll(nxt)
+                if s2 in ("SAT", "TIMEOUT"): return (s2, r2)
+            return ("UNSAT", None)
+        return dpll({})
+
+SUPPORTED_GATES = {"AND", "OR", "NOT", "NAND", "NOR", "XOR", "XNOR", "BUF", "DFF"}
+
+@dataclass
+class GateNode:
+    name: str; gate_type: str; inputs: List[str]; output: str
+
+class UnifiedCircuit:
+    def __init__(self, name: str):
+        self.name, self.primary_inputs, self.primary_outputs = name, [], []
+        self.gates, self.wires, self.dffs, self.comb_order = {}, set(), [], []
+    def add_pi(self, wire: str):
+        if wire not in self.primary_inputs: self.primary_inputs.append(wire); self.wires.add(wire)
+    def add_po(self, wire: str):
+        if wire not in self.primary_outputs: self.primary_outputs.append(wire); self.wires.add(wire)
+    def add_gate(self, name: str, gate_type: str, inputs: List[str], output: str):
+        gtype = gate_type.upper()
+        assert gtype in SUPPORTED_GATES and output not in self.gates, f"Invalid gate/wire: {output}"
+        node = GateNode(name, gtype, list(inputs), output)
+        self.gates[output] = node; self.wires.add(output)
+        for inp in inputs: self.wires.add(inp)
+        if gtype == "DFF": self.dffs.append(node)
+    def compile_and_validate(self):
+        for w in self.wires: assert w in self.primary_inputs or w in self.gates, f"Floating wire: {w}"
+        in_deg, adj = {}, defaultdict(list)
+        comb = [g for g in self.gates.values() if g.gate_type != "DFF"]
+        for g in comb:
+            deg = sum(1 for i in g.inputs if i in self.gates and self.gates[i].gate_type != "DFF")
+            for i in g.inputs:
+                if i in self.gates and self.gates[i].gate_type != "DFF": adj[i].append(g.output)
+            in_deg[g.output] = deg
+        q = deque([o for o, d in in_deg.items() if d == 0]); ordered = []
+        while q:
+            c = q.popleft(); ordered.append(self.gates[c])
+            for nxt in adj[c]:
+                in_deg[nxt] -= 1
+                if in_deg[nxt] == 0: q.append(nxt)
+        assert len(ordered) == len(comb), "Combinational loop detected!"
+        self.comb_order = ordered
+    def get_cone_of_influence(self, targets: List[str]) -> Set[str]:
+        vis, q = set(targets), deque(targets)
+        while q:
+            w = q.popleft()
+            if w in self.gates:
+                for i in self.gates[w].inputs:
+                    if i not in vis: vis.add(i); q.append(i)
+        return vis
+    def extract_critical_logic_path(self) -> Tuple[int, List[str]]:
+        dist, parent = {w: 0 for w in self.wires}, {w: None for w in self.wires}
+        for g in self.comb_order:
+            bi, bd = None, -1
+            for i in g.inputs:
+                if dist[i] > bd: bd, bi = dist[i], i
+            dist[g.output], parent[g.output] = bd + 1, bi
+        if not dist: return 0, []
+        ew = max(dist.keys(), key=lambda w: dist[w]); path, curr = [], ew
+        while curr is not None: path.append(curr); curr = parent[curr]
+        path.reverse(); return dist[ew], path
+    @staticmethod
+    def from_bench_text(bench_code: str, name: str = "Anyms_DUT") -> "UnifiedCircuit":
+        ckt, g_idx = UnifiedCircuit(name), 0
+        for raw in bench_code.splitlines():
+            line = raw.split("#")[0].strip()
+            if not line: continue
+            up = line.upper()
+            if up.startswith("INPUT(") and line.endswith(")"): ckt.add_pi(line[6:-1].strip())
+            elif up.startswith("OUTPUT(") and line.endswith(")"): ckt.add_po(line[7:-1].strip())
+            elif "=" in line:
+                lhs, rhs = line.split("=", 1); out_w, rhs = lhs.strip(), rhs.strip()
+                po, pc = rhs.find("("), rhs.rfind(")")
+                assert po != -1 and pc != -1, f"Syntax error: {line}"
+                g_idx += 1; ckt.add_gate(f"G{g_idx}", rhs[:po].strip().upper(), [x.strip() for x in rhs[po+1:pc].split(",") if x.strip()], out_w)
+        assert len(ckt.gates) > 0; ckt.compile_and_validate(); return ckt
+    @staticmethod
+    def from_verilog_text(v_code: str, name: str = "Anyms_V_DUT") -> "UnifiedCircuit":
