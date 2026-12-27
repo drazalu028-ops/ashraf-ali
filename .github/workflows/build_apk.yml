@@ -42,7 +42,7 @@ jobs:
 
       - name: Build APK
         run: |
-          flet build apk --yes --project "AnymsEDA" --product "Anyms EDA Studio Pro" --org "com.ashrafali.anyms"
+          yes | flet build apk --project "AnymsEDA" --product "Anyms EDA Studio Pro" --org "com.ashrafali.anyms"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
