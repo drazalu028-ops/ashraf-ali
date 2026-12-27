@@ -229,7 +229,7 @@ function drawWave(tr,mc,sigs){
   ctx.font="11px monospace";
   for(let t=0;t<=mc;t++){const x=lp+t*cw;ctx.strokeStyle="#1e293b";ctx.beginPath();ctx.moveTo(x,14);ctx.lineTo(x,H-8);ctx.stroke();ctx.fillStyle="#64748b";ctx.fillText('C'+t,x+cw/2-7,13)}
   sigs.forEach((s,i)=>{
-    const yb=tp+i*rh,yh=yb+5,yl=yb+rh-5,isT=s===document.getElementById('tgt').value.trim().replace(/\[\s*(\d+)\s*\]/g,'_$1');
+    const yb=tp+i*rh,yh=yb+5,yl=yb+rh-5,isT=s===document.getElementById('tgt').value.trim().replace(/\x5B\s*(\d+)\s*\x5D/g,'_$1');
     ctx.fillStyle=isT?"#fca5a5":"#93c5fd";ctx.fillText(s,8,yb+rh/2+4);
     ctx.strokeStyle=isT?"#ef4444":"#10b981";ctx.lineWidth=2;ctx.beginPath();let pv=0;
     for(let t=0;t<=mc;t++){const val=tr.get(s+'@'+t)||0,xs=lp+t*cw,xe=xs+cw,y=val?yh:yl;if(t===0)ctx.moveTo(xs,y);else{if(val!==pv)ctx.lineTo(xs,y);ctx.lineTo(xe,y)}ctx.lineTo(xe,y);pv=val}
@@ -275,15 +275,14 @@ function ldBench(){document.getElementById('ed').value=BENCH_V;document.getEleme
 function cpPatch(){navigator.clipboard.writeText(document.getElementById('pCode').textContent).then(()=>alert("تم نسخ الرقعة!"))}
 function shRep(){navigator.share?navigator.share({title:'EDA Report',text:repTxt}):navigator.clipboard.writeText(repTxt).then(()=>alert("تم نسخ التقرير!"))}
 function dlApp(){
-  try{
-    const html="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
-    const b=new Blob(Array.of(html),{type:'text/html;charset=utf-8'});
-    const u=URL.createObjectURL(b),a=document.createElement('a');
-    a.style.display='none';a.href=u;a.download='Anyms_EDA_Studio_Pro.html';
-    document.body.appendChild(a);a.click();
-    setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(u)},1000);
-  }catch(e){alert("افتح الملف في متصفح Chrome لتفعيل التنزيل المباشر.")}
-}
-</script>
-</body>
-</html>
+  const html="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
+  const b=new Blob(Array.of(html),{type:'text/html;charset=utf-8'});
+  const f=new File(Array.of(b),'Anyms_EDA_Studio_Pro.html',{type:'text/html'});
+  if(navigator.canShare && navigator.canShare({files:Array.of(f)})){
+    navigator.share({files:Array.of(f),title:'Anyms EDA Studio Pro'}).catch(()=>{});
+    return;
+  }
+  const u=URL.createObjectURL(b),a=document.createElement('a');
+  a.href=u;a.download='Anyms_EDA_Studio_Pro.html';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(u),1000);
