@@ -1,6 +1,4 @@
-import os, re, math, time, json, random
-from pathlib import Path
-from datetime import datetime, timezone
+import re, time, random
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Dict, List, Set, Tuple, Optional
@@ -71,7 +69,7 @@ class UnifiedCircuit:
         if wire not in self.primary_outputs: self.primary_outputs.append(wire); self.wires.add(wire)
     def add_gate(self, name: str, gate_type: str, inputs: List[str], output: str):
         gtype = gate_type.upper()
-        assert gtype in SUPPORTED_GATES and output not in self.gates, f"Invalid gate/wire: {output}"
+        assert gtype in SUPPORTED_GATES and output not in self.gates, f"Invalid gate: {output}"
         node = GateNode(name, gtype, list(inputs), output)
         self.gates[output] = node; self.wires.add(output)
         for inp in inputs: self.wires.add(inp)
@@ -91,7 +89,7 @@ class UnifiedCircuit:
             for nxt in adj[c]:
                 in_deg[nxt] -= 1
                 if in_deg[nxt] == 0: q.append(nxt)
-        assert len(ordered) == len(comb), "Combinational loop detected!"
+        assert len(ordered) == len(comb), "Combinational loop!"
         self.comb_order = ordered
     def get_cone_of_influence(self, targets: List[str]) -> Set[str]:
         vis, q = set(targets), deque(targets)
@@ -173,3 +171,5 @@ class UnifiedCircuit:
                 assert gm is not None, f"Unsupported Verilog: {st}"
                 pins = [nsig(p) for p in gm.group(2).split(",") if p.strip()]
                 g_idx += 1; ckt.add_gate(f"G{g_idx}", gm.group(1).upper(), pins[1:], pins[0])
+        assert len(ckt.gates) > 0; ckt.compile_and_validate(); return ckt
+
