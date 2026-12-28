@@ -29,6 +29,44 @@ canvas{width:100%;height:200px;background:#05080f;border-radius:7px;border:1px s
 .hid{display:none}
 </style>
 </head>
+<body>
+<header>
+  <div><h1>⚡ Anyms EDA Studio Pro</h1><span style="font-size:10px;color:var(--mut)">PWA Formal SAT & Trojan Auto-Patcher</span></div>
+  <div style="display:flex;gap:6px">
+    <button id="instBtn" class="btn pri hid" onclick="instPWA()">📲 تثبيت</button>
+    <button class="btn acc" onclick="dlApp()">⬇ حفظ أوفلاين</button>
+  </div>
+</header>
+<div class="box">
+  <div class="card">
+    <div class="ct"><span>1. محرر الدائرة (.v / .bench)</span><label class="btn out" style="padding:4px 8px;font-size:11px">📂 رفع ملف<input type="file" accept=".v,.sv,.bench,.txt" style="display:none" onchange="ldFile(event)"></label></div>
+    <textarea id="ed" spellcheck="false"></textarea>
+    <div class="row">
+      <div style="flex:2"><small style="color:var(--mut)">سلك الخطر:</small><input id="tgt" value="alarm_out"></div>
+      <div style="flex:1"><small style="color:var(--mut)">دورات BMC:</small><input id="cyc" type="number" value="15" min="1" max="25"></div>
+    </div>
+    <div class="row">
+      <button class="btn pri" style="flex:2" onclick="runAll()">🚀 تحقق وترقيع آلي</button>
+      <button class="btn out" style="flex:1" onclick="ldBench()">🔄 اختبار FSM</button>
+    </div>
+  </div>
+  <div id="res" class="hid">
+    <div class="card">
+      <div class="ct"><span>2. تقرير الإثبات الرسمي</span><span id="bdg" class="bdg">SAFE</span></div>
+      <div class="grid">
+        <div class="st"><div class="sv" id="sG">0</div><div class="sl">البوابات</div></div>
+        <div class="st"><div class="sv" id="sD">0</div><div class="sl">المسار الحرج</div></div>
+        <div class="st"><div class="sv" id="sP">100%</div><div class="sl">الحفاظ الوظيفي</div></div>
+      </div>
+      <div id="log" style="font-size:12px;line-height:1.6"></div>
+    </div>
+    <div class="card" id="wCard"><div class="ct"><span>3. موجة المثال المضاد (Counterexample)</span></div><canvas id="cv" width="800" height="200"></canvas></div>
+    <div class="card" id="pCard">
+      <div class="ct"><span>4. كود Verilog المُرقّع</span><div style="display:flex;gap:5px"><button class="btn out" style="padding:4px 8px" onclick="cpPatch()">📋 نسخ</button><button class="btn wrn" style="padding:4px 8px" onclick="shRep()">📤 مشاركة</button></div></div>
+      <pre id="pCode"></pre>
+    </div>
+  </div>
+</div>
 <script>
 const BENCH_V = Array.of(
   "module secure_fsm_trojan (",
@@ -253,147 +291,6 @@ function dlApp(){
   document.body.appendChild(a);a.click();
   setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(u)},1000);
 }
-class HybridSatSolver{
-  constructor(){this.nv=0;this.cl=new Array();this.vm=new Map();this.rm=new Map()}
-  v(n){if(this.vm.has(n))return this.vm.get(n);const i=++this.nv;this.vm.set(n,i);this.rm.set(i,n);return i}
-  add(...l){this.cl.push(Array.of(...l))}
-  enc(t,o,i){
-    const a=i.at(0),b=i.at(1);
-    if(t==='BUF'){this.add(-o,a);this.add(o,-a)}
-    else if(t==='NOT'){this.add(-o,-a);this.add(o,a)}
-    else if(t==='AND'){const k=Array.of(o);i.forEach(x=>{this.add(-o,x);k.push(-x)});this.cl.push(k)}
-    else if(t==='NAND'){const k=Array.of(-o);i.forEach(x=>{this.add(o,x);k.push(-x)});this.cl.push(k)}
-    else if(t==='OR'){const k=Array.of(-o);i.forEach(x=>{this.add(o,-x);k.push(x)});this.cl.push(k)}
-    else if(t==='NOR'){const k=Array.of(o);i.forEach(x=>{this.add(-o,-x);k.push(x)});this.cl.push(k)}
-    else if(t==='XOR'){this.add(-o,-a,-b);this.add(-o,a,b);this.add(o,-a,b);this.add(o,a,-b)}
-    else if(t==='XNOR'){this.add(o,-a,-b);this.add(o,a,b);this.add(-o,-a,b);this.add(-o,a,-b)}
-  }
-  solve(){
-    const dpll=st=>{
-      let ch=true;
-      while(ch){ch=false;for(let i=0;i<this.cl.length;i++){
-        const c=this.cl.at(i);let s=false,u=0,ll=0;
-        for(let j=0;j<c.length;j++){const l=c.at(j),val=st.at(Math.abs(l));if((l>0&&val===1)||(l<0&&val===-1)){s=true;break}if(val===0){u++;ll=l}}
-        if(s)continue;if(u===0)return null;if(u===1){st.fill(ll>0?1:-1,Math.abs(ll),Math.abs(ll)+1);ch=true}
-      }}
-      let nx=0;for(let k=1;k<=this.nv;k++)if(st.at(k)===0){nx=k;break}
-      if(!nx)return st;
-      for(const val of Array.of(1,-1)){const cp=new Int8Array(st);cp.fill(val,nx,nx+1);const r=dpll(cp);if(r)return r}
-      return null;
-    };
-    const m=dpll(new Int8Array(this.nv+1));if(!m)return{sat:false};
-    const d=new Map();for(let k=1;k<=this.nv;k++)d.set(this.rm.get(k),m.at(k)===1?1:0);return{sat:true,model:d};
-  }
-}
-
-class BMCEngine{
-  static run(cir,tgt,maxC=15,dis=new Set()){
-    for(let k=1;k<=maxC;k++){
-      const sat=new HybridSatSolver(),z=sat.v('C0'),o=sat.v('C1');sat.add(-z);sat.add(o);
-      const tv=(w,t)=>(w==='0'||dis.has(w))?z:(w==='1'?o:sat.v(w+'@'+t));
-      cir.gates.filter(g=>g.seq).forEach(d=>sat.add(-tv(d.out,0)));
-      for(let t=0;t<=k;t++){
-        if(cir.ins.has('rst'))sat.add(-tv('rst',t));
-        cir.topo.forEach(g=>{if(!dis.has(g.out))sat.enc(g.type,tv(g.out,t),g.ins.map(x=>tv(x,t)))});
-        if(t<k)cir.gates.filter(g=>g.seq).forEach(d=>sat.enc('BUF',tv(d.out,t+1),Array.of(dis.has(d.out)?z:tv(d.ins.at(0),t))));
-      }
-      sat.add(tv(tgt,k));const r=sat.solve();if(r.sat)return{bug:true,cyc:k,tr:r.model};
-    }
-    return{bug:false,cyc:maxC};
-  }
-}
-
-class TrojanPatcher{
-  static sim(cir,n=1200){
-    const cnt=new Map();cir.wires.forEach(w=>cnt.set(w,0));
-    let st=new Map();cir.gates.filter(g=>g.seq).forEach(g=>st.set(g.out,0));
-    for(let s=0;s<n;s++){
-      const v=new Map(st);v.set('0',0);v.set('1',1);
-      cir.ins.forEach(i=>v.set(i,i==='rst'?0:(Math.random()>.5?1:0)));
-      cir.topo.forEach(g=>{
-        const x=g.ins.map(i=>v.get(i)||0);let r=0;
-        if(g.type==='BUF')r=x.at(0);else if(g.type==='NOT')r=x.at(0)^1;
-        else if(g.type==='AND')r=x.reduce((a,b)=>a&b,1);else if(g.type==='NAND')r=x.reduce((a,b)=>a&b,1)^1;
-        else if(g.type==='OR')r=x.reduce((a,b)=>a|b,0);else if(g.type==='NOR')r=x.reduce((a,b)=>a|b,0)^1;
-        else if(g.type==='XOR')r=x.reduce((a,b)=>a^b,0);else if(g.type==='XNOR')r=x.reduce((a,b)=>a^b,0)^1;
-        v.set(g.out,r);
-      });
-      v.forEach((val,w)=>{if(val===1)cnt.set(w,(cnt.get(w)||0)+1)});
-      const ns=new Map();cir.gates.filter(g=>g.seq).forEach(d=>ns.set(d.out,v.get(d.ins.at(0))||0));st=ns;
-    }
-    const rare=new Array();
-    cnt.forEach((c,w)=>{if(c/n<=0.015&&!cir.ins.has(w)&&w!=='0'&&w!=='1'&&!w.includes('_t')&&!w.includes('_d'))rare.push(w+'('+(c/n).toFixed(3)+')')});
-    return rare;
-  }
-  static patch(src,cir,tgt,shw){
-    const dis=new Set(),tg=cir.gates.find(g=>g.out===tgt);
-    if(tg){if(tg.seq){const dg=cir.gates.find(g=>g.out===tg.ins.at(0));dis.add(dg&&dg.type==='BUF'?dg.ins.at(0):tg.ins.at(0))}else dis.add(tgt)}
-    let p=src;
-    shw.forEach(s=>{p=p.replace(new RegExp('^.*\\b'+s+'\\b.*$','gm'),'  // [PATCH] Removed shadow wire: '+s)});
-    dis.forEach(w=>{if(w&&!w.includes('_d')){
-      const rx=new RegExp('assign\\s+'+w+'\\s*=\\s*[^;]+;','g');
-      p=rx.test(p)?p.replace(rx,'assign '+w+" = 1'b0; // [SAT-PATCH] Neutralized"):p.replace(new RegExp('\\b'+w+'\\b','g'),"1'b0 /*patched*/");
-    }});
-    dis.add(tgt);const vfy=BMCEngine.run(cir,tgt,15,dis);
-    const okOuts=Array.from(cir.outs).filter(o=>o!==tgt),vCoi=cir.coi(okOuts);
-    let kept=0;vCoi.forEach(w=>{if(!dis.has(w))kept++});
-    return{code:p,safe:!vfy.bug,pct:vCoi.size?Math.round((kept/vCoi.size)*100):100,iso:Array.from(dis)};
-  }
-}
-
-function drawWave(tr,mc,sigs){
-  const c=document.getElementById('cv'),ctx=c.getContext('2d'),W=c.width,H=c.height;
-  ctx.clearRect(0,0,W,H);const lp=105,tp=22,rh=Math.min(30,(H-tp-8)/sigs.length),cw=(W-lp-15)/(mc+1);
-  ctx.font="11px monospace";
-  for(let t=0;t<=mc;t++){const x=lp+t*cw;ctx.strokeStyle="#1e293b";ctx.beginPath();ctx.moveTo(x,14);ctx.lineTo(x,H-8);ctx.stroke();ctx.fillStyle="#64748b";ctx.fillText('C'+t,x+cw/2-7,13)}
-  sigs.forEach((s,i)=>{
-    const yb=tp+i*rh,yh=yb+5,yl=yb+rh-5,isT=s===document.getElementById('tgt').value.trim().replace(/\x5B\s*(\d+)\s*\x5D/g,'_$1');
-    ctx.fillStyle=isT?"#fca5a5":"#93c5fd";ctx.fillText(s,8,yb+rh/2+4);
-    ctx.strokeStyle=isT?"#ef4444":"#10b981";ctx.lineWidth=2;ctx.beginPath();let pv=0;
-    for(let t=0;t<=mc;t++){const val=tr.get(s+'@'+t)||0,xs=lp+t*cw,xe=xs+cw,y=val?yh:yl;if(t===0)ctx.moveTo(xs,y);else{if(val!==pv)ctx.lineTo(xs,y);ctx.lineTo(xe,y)}ctx.lineTo(xe,y);pv=val}
-    ctx.stroke();
-  });
-}
-
-let repTxt="",defPrompt=null;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();defPrompt=e;document.getElementById('instBtn').classList.remove('hid')});
-function instPWA(){if(defPrompt){defPrompt.prompt();defPrompt=null;document.getElementById('instBtn').classList.add('hid')}}
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-
-function runAll(){
-  const src=document.getElementById('ed').value,cir=new UnifiedCircuit().parse(src);
-  const tgt=cir.norm(document.getElementById('tgt').value),mc=parseInt(document.getElementById('cyc').value)||15;
-  const nCoi=cir.coi(Array.from(cir.outs).filter(o=>o!==tgt)),tCoi=cir.coi(Array.of(tgt));
-  const shw=Array.from(cir.wires).filter(w=>!nCoi.has(w)&&!tCoi.has(w)&&!cir.ins.has(w)&&w!=='0'&&w!=='1'&&!w.includes('_t')&&!w.includes('_d'));
-  const rare=TrojanPatcher.sim(cir,1200),bmc=BMCEngine.run(cir,tgt,mc);
-  document.getElementById('res').classList.remove('hid');
-  document.getElementById('sG').textContent=cir.gates.length;document.getElementById('sD').textContent=cir.crit;
-  const bdg=document.getElementById('bdg'),log=document.getElementById('log');
-  if(bmc.bug){
-    const pt=TrojanPatcher.patch(src,cir,tgt,shw);
-    document.getElementById('sP').textContent=pt.pct+"%";bdg.textContent=pt.safe?"PROVEN SAFE (UNSAT)":"BUG PROVEN";
-    log.innerHTML='🚨 <b>BMC:</b> <span style="color:#fca5a5">BUG PROVEN</span> على <b>'+tgt+'</b> في <b>'+bmc.cyc+' دورات</b>!<br>👻 <b>Shadow Wires:</b> '+(shw.join(', ')||'لا يوجد')+' (حُذفت)<br>🕵️ <b>نشاط &le;0.015:</b> '+(rare.join(', ')||'لا يوجد')+'<br>🛡️ <b>بعد الترقيع:</b> <span style="color:#6ee7b7"><b>PROVEN SAFE / UNSAT</b></span> (عُزل: '+pt.iso.join(', ')+')';
-    document.getElementById('wCard').classList.remove('hid');
-    const ws=Array.of('trigger_in','c0','c1','c2','trojan_hit',tgt).filter(s=>cir.wires.has(s));
-    drawWave(bmc.tr,bmc.cyc,ws.length>1?ws:Array.from(cir.wires).slice(0,6));
-    document.getElementById('pCard').classList.remove('hid');document.getElementById('pCode').textContent=pt.code;
-    repTxt='Anyms EDA Pro | '+cir.mod+': BUG PROVEN on '+tgt+' at C'+bmc.cyc+' -> Patched to PROVEN SAFE ('+pt.pct+'% preserved)';
-  }else{
-    bdg.textContent="PROVEN SAFE (UNSAT)";document.getElementById('sP').textContent="100%";
-    log.innerHTML='✅ الدائرة آمنة رسمياً حتى '+mc+' دورة ساعة.';
-    document.getElementById('wCard').classList.add('hid');document.getElementById('pCard').classList.add('hid');
-    repTxt='Anyms EDA Pro | '+cir.mod+': PROVEN SAFE up to '+mc+' cycles';
-  }
-}
-function ldFile(e){const f=e.target.files.item(0);if(!f)return;const r=new FileReader();r.onload=ev=>document.getElementById('ed').value=ev.target.result;r.readAsText(f)}
-function ldBench(){document.getElementById('ed').value=BENCH_V;document.getElementById('tgt').value='alarm_out'}
-function cpPatch(){navigator.clipboard.writeText(document.getElementById('pCode').textContent).then(()=>alert("تم نسخ الرقعة!"))}
-function shRep(){navigator.share?navigator.share({title:'EDA Report',text:repTxt}):navigator.clipboard.writeText(repTxt).then(()=>alert("تم نسخ التقرير!"))}
-function dlApp(){
-  const html="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
-  const b=new Blob(Array.of(html),{type:'text/html;charset=utf-8'});
-  const u=URL.createObjectURL(b),a=document.createElement('a');
-  a.style.display='none';a.href=u;a.download='Anyms_EDA_Studio_Pro.html';
-  document.body.appendChild(a);a.click();
-  setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(u)},1000);
-}
+</script>
+</body>
+</html>
