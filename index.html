@@ -144,3 +144,6 @@ class UnifiedCircuit{
     const bal=s=>{let d=0;for(const c of s){if(c==='(')d++;else if(c===')')d--;if(d<0)return false}return d===0};
     const p=s=>{
       s=s.trim();while(s.startsWith('(')&&s.endsWith(')')&&bal(s.slice(1,-1)))s=s.slice(1,-1).trim();
+</script>
+</body>
+</html>
